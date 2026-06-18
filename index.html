@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI & ML MBA Course</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* Custom styles for canvas elements and transitions */
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        canvas { cursor: crosshair; touch-action: none; }
+        .tab-btn.active { background-color: #eef2ff; color: #4338ca; font-weight: 600; }
+        .tab-btn { transition: all 0.2s; }
+        .sim-btn.active { background-color: #4f46e5; color: white; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .quiz-btn.active { background-color: #e0e7ff; color: #4338ca; font-weight: 600; }
+        
+        /* Hide scrollbars for cleaner look in sidebar */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans text-slate-900 min-h-screen flex flex-col">
+
+    <!-- App Container -->
+    <div id="app" class="flex-1 flex flex-col w-full h-full"></div>
+
+    <!-- Firebase and Main Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, doc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- DATA ---
+        const QUIZZES = [
+            { id: "q1", title: "Session 1: AI or Not?", questions: [
+                { id: "q1_1", text: "A pocket calculator computing 847 × 312", options: ["AI", "Not AI"], answer: "Not AI", explanation: "Calculators follow explicit, hard-coded rules. They do not learn from data." },
+                { id: "q1_2", text: "A classic thermostat switching at 21°C", options: ["AI", "Not AI"], answer: "Not AI", explanation: "Simple IF/THEN rule. Deterministic and explicitly programmed." },
+                { id: "q1_3", text: "Gmail filtering spam from your inbox", options: ["AI", "Not AI"], answer: "AI", explanation: "Uses Machine Learning to identify patterns in millions of labeled emails." },
+                { id: "q1_4", text: "An Excel formula summing a column", options: ["AI", "Not AI"], answer: "Not AI", explanation: "Explicit, deterministic mathematical instruction." },
+                { id: "q1_5", text: "Netflix choosing your homepage rows", options: ["AI", "Not AI"], answer: "AI", explanation: "Recommender models trained on viewing behavior and engagement patterns." },
+                { id: "q1_6", text: "A chess engine that improved by self-play", options: ["AI", "Not AI"], answer: "AI", explanation: "Reinforcement learning: it learned the rules of the game by trial, error, and reward." }
+            ]},
+            { id: "q2", title: "Session 2: The Accuracy Trap", questions: [
+                { id: "q2_1", text: "A model auto-rejects job applications before any human sees them. Which error should worry you most?", options: ["A. False positives — automatically rejecting candidates who would have been great", "B. False negatives — letting weak candidates through to interview", "C. Overall accuracy across all applications", "D. Processing speed per application"], answer: "A. False positives — automatically rejecting candidates who would have been great", explanation: "Weak candidates who slip through get caught at interview (cheap safety net). Great candidates auto-rejected are invisible — no one ever knows what was lost." }
+            ]},
+            { id: "q3", title: "Session 2: Supervised vs Unsupervised", questions: [
+                { id: "q3_1", text: "Predict which subscribers cancel next month, from past cancellations", options: ["Supervised", "Unsupervised"], answer: "Supervised", explanation: "Learning from historical examples with a clear label (canceled or not)." },
+                { id: "q3_2", text: "Group 2M customers into natural behavioral segments", options: ["Supervised", "Unsupervised"], answer: "Unsupervised", explanation: "Finding hidden structure in unlabeled data (Clustering)." },
+                { id: "q3_3", text: "Forecast next quarter's demand per product", options: ["Supervised", "Unsupervised"], answer: "Supervised", explanation: "Predicting a number based on historical labeled data (Regression)." },
+                { id: "q3_4", text: "Flag unusual login behavior nobody has labeled before", options: ["Supervised", "Unsupervised"], answer: "Unsupervised", explanation: "Anomaly detection: modeling 'normal' to flag the weird without an answer key." },
+                { id: "q3_5", text: "Score loan applications for default risk", options: ["Supervised", "Unsupervised"], answer: "Supervised", explanation: "Classification based on past labeled outcomes (defaulted vs paid)." },
+                { id: "q3_6", text: "Discover which products are bought together", options: ["Supervised", "Unsupervised"], answer: "Unsupervised", explanation: "Market basket analysis / Association rules. Finding patterns without a specific target." }
+            ]},
+            { id: "q4", title: "Session 3: Number or Category?", questions: [
+                { id: "q4_1", text: "Predicting a home's sale price", options: ["Number (Regression)", "Category (Classification)"], answer: "Number (Regression)", explanation: "Output is a continuous quantity." },
+                { id: "q4_2", text: "Flagging an email as spam or not", options: ["Number (Regression)", "Category (Classification)"], answer: "Category (Classification)", explanation: "Output is a distinct class (Spam or Not Spam)." },
+                { id: "q4_3", text: "Forecasting monthly demand in units", options: ["Number (Regression)", "Category (Classification)"], answer: "Number (Regression)", explanation: "Output is a continuous quantity." },
+                { id: "q4_4", text: "Deciding approve / decline on a loan", options: ["Number (Regression)", "Category (Classification)"], answer: "Category (Classification)", explanation: "Output is a binary decision." },
+                { id: "q4_5", text: "Estimating a customer's 3-year value in $", options: ["Number (Regression)", "Category (Classification)"], answer: "Number (Regression)", explanation: "Output is a continuous financial amount." },
+                { id: "q4_6", text: "Labeling a review positive / neutral / negative", options: ["Number (Regression)", "Category (Classification)"], answer: "Category (Classification)", explanation: "Output falls into one of several distinct buckets." }
+            ]},
+            { id: "q5", title: "Session 3: Spot the Flaw", questions: [
+                { id: "q5_1", text: "A vendor claims their model predicts employee attrition with 99% accuracy, trained on your last five years of HR data. What do you probe FIRST?", options: ["A. Which features it uses — could any of them leak the outcome (e.g., 'exit interview scheduled')?", "B. Which brand of algorithm it uses", "C. Whether it uses deep learning", "D. How attractive the dashboard looks"], answer: "A. Which features it uses — could any of them leak the outcome (e.g., 'exit interview scheduled')?", explanation: "Data Leakage is a killer. If a feature secretly contains the answer, the model looks great in training but fails in reality." }
+            ]},
+            { id: "q6", title: "Session 4: Which Technique Fits?", questions: [
+                { id: "q6_1", text: "Group 400 stores by their weekly sales rhythm", options: ["Clustering", "Anomaly Detection", "Recommender Systems"], answer: "Clustering", explanation: "Finding natural segments in unlabeled behavior data." },
+                { id: "q6_2", text: "Flag expense claims that look unlike anything before", options: ["Clustering", "Anomaly Detection", "Recommender Systems"], answer: "Anomaly Detection", explanation: "Learning normal behavior to spot the weird." },
+                { id: "q6_3", text: "Power a 'customers also bought' widget", options: ["Clustering", "Anomaly Detection", "Recommender Systems"], answer: "Recommender Systems", explanation: "Collaborative filtering / Association rules." },
+                { id: "q6_4", text: "Spot a brand-new malware behavior on the network", options: ["Clustering", "Anomaly Detection", "Recommender Systems"], answer: "Anomaly Detection", explanation: "Detecting novel, unlabeled threats by deviation from normal baselines." }
+            ]},
+            { id: "q7", title: "Session 4: The CFO Question", questions: [
+                { id: "q7_1", text: "Your CFO asks: 'Why can't the new credit model just show its reasoning like the old scorecard did?' Your best answer:", options: ["A. Deep models trade transparency for accuracy; tools like SHAP give partial explanations — if full explainability is required, we should use a simpler model.", "B. It can — the vendor is just hiding the reasoning from us.", "C. Regulators no longer require explanations for credit decisions.", "D. We should avoid the question and emphasize the accuracy gains."], answer: "A. Deep models trade transparency for accuracy; tools like SHAP give partial explanations — if full explainability is required, we should use a simpler model.", explanation: "Interpretability vs Accuracy is a standing trade-off. Simple models offer readable logic; deep models offer accuracy but are opaque." }
+            ]},
+            { id: "q8", title: "Session 5: The Confidentiality Trap", questions: [
+                { id: "q8_1", text: "An analyst pastes confidential M&A details into a free public chatbot to summarize them. The biggest problem:", options: ["A. Confidential data has left the company — possible policy, contract, and securities violations, regardless of output quality.", "B. The summary might contain errors.", "C. Free tools produce shorter summaries.", "D. The tone might not match house style."], answer: "A. Confidential data has left the company — possible policy, contract, and securities violations, regardless of output quality.", explanation: "Data leakage is a primary risk. Public LLMs often use inputted data for future training." }
+            ]},
+            { id: "q9", title: "Session 6: The Right Sequence", questions: [
+                { id: "q9_1", text: "Which sequence gives an AI initiative the best odds?", options: ["A. Business problem → data audit → technique choice → baselined pilot → measured scale-up", "B. Hire data scientists → let them find opportunities → announce wins", "C. Buy an enterprise AI platform → mandate usage across units → track logins", "D. Issue a press release about AI leadership → assemble a task force → pilot something"], answer: "A. Business problem → data audit → technique choice → baselined pilot → measured scale-up", explanation: "Start with the business problem and decision to be made, ensure data is ready, select the appropriate method, and always baseline before deploying." }
+            ]}
+        ];
+
+        // --- GLOBAL STATE ---
+        const state = {
+            username: "",
+            isTeacher: false,
+            activeTab: "simulator", // simulator, quiz, teacher
+            simTab: "regression",   // regression, classification, clustering, anim_reg, anim_tree, anim_forest, neuralnet, rl
+            activeQuizId: "q1",
+            
+            // Simulator states
+            regPoints: [],
+            classPoints: [],
+            activeClass: "blue",
+            clustPoints: [],
+            centroids: [],
+            animFrameId: null, // Track animation frames
+            
+            // Quiz states
+            currentAnswers: {},
+            quizSubmissions: {}, // Local user submissions mapped by quizId
+            allSubmissions: [],  // All submissions from DB for teacher
+
+            // Firebase fallback (if opened locally without config)
+            useMockDB: false,
+            mockDB: []
+        };
+
+        // --- FIREBASE SETUP ---
+        let dbRef = null;
+        let authRef = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'ai-ml-course-app';
+
+        async function initFirebase() {
+            try {
+                const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+                if (!firebaseConfig) throw new Error("No Firebase config found. Using local memory fallback.");
+                
+                const app = initializeApp(firebaseConfig);
+                authRef = getAuth(app);
+                dbRef = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(authRef, __initial_auth_token);
+                } else {
+                    await signInAnonymously(authRef);
+                }
+
+                onAuthStateChanged(authRef, (user) => {
+                    if (user && state.username) listenToSubmissions();
+                });
+            } catch (err) {
+                console.warn(err.message, "App will function fully in single-session mode.");
+                state.useMockDB = true;
+            }
+        }
+
+        // --- DATABASE OPERATIONS ---
+        let unsubDb = null;
+        function listenToSubmissions() {
+            if (state.useMockDB) return;
+            if (unsubDb) unsubDb();
+
+            const colRef = collection(dbRef, 'artifacts', appId, 'public', 'data', 'quiz_submissions');
+            unsubDb = onSnapshot(colRef, (snapshot) => {
+                const subs = [];
+                snapshot.forEach(doc => subs.push({ id: doc.id, ...doc.data() }));
+                
+                state.allSubmissions = subs;
+                
+                if (!state.isTeacher) {
+                    state.quizSubmissions = {};
+                    subs.forEach(s => {
+                        if (s.studentName === state.username) {
+                            state.quizSubmissions[s.quizId] = s;
+                        }
+                    });
+                }
+                
+                if (state.username) renderApp();
+            }, (error) => console.error("Firestore error:", error));
+        }
+
+        async function saveSubmissionToDB(submissionData) {
+            if (state.useMockDB) {
+                submissionData.id = Date.now().toString();
+                state.mockDB.push(submissionData);
+                state.quizSubmissions[submissionData.quizId] = submissionData;
+                state.allSubmissions = [...state.mockDB];
+                return;
+            }
+            try {
+                const colRef = collection(dbRef, 'artifacts', appId, 'public', 'data', 'quiz_submissions');
+                await addDoc(colRef, submissionData);
+            } catch (err) {
+                console.error("Error submitting:", err);
+            }
+        }
+
+        async function clearAllDataDB() {
+            if (state.useMockDB) {
+                state.mockDB = [];
+                state.allSubmissions = [];
+                state.quizSubmissions = {};
+                renderApp();
+                return;
+            }
+            try {
+                const colRef = collection(dbRef, 'artifacts', appId, 'public', 'data', 'quiz_submissions');
+                for (const sub of state.allSubmissions) {
+                    await deleteDoc(doc(colRef, sub.id));
+                }
+            } catch (err) {
+                console.error("Error clearing data:", err);
+            }
+        }
+
+        // --- EXPOSED ACTIONS (BOUND TO WINDOW) ---
+        window.handleLogin = (e) => {
+            e.preventDefault();
+            const name = document.getElementById('login-name').value.trim();
+            if (name) {
+                state.username = name;
+                state.isTeacher = (name === "Charles Onyema Igah");
+                if (state.isTeacher) state.activeTab = "teacher";
+                
+                if (!state.useMockDB && authRef?.currentUser) {
+                    listenToSubmissions();
+                } else if (state.useMockDB) {
+                    // Sync mock data for returning local user
+                    state.quizSubmissions = {};
+                    state.mockDB.forEach(s => {
+                        if (s.studentName === state.username) state.quizSubmissions[s.quizId] = s;
+                    });
+                }
+                renderApp();
+            }
+        };
+
+        window.handleLogout = () => {
+            window.stopAnimation();
+            state.username = "";
+            state.isTeacher = false;
+            state.activeTab = "simulator";
+            state.quizSubmissions = {};
+            state.currentAnswers = {};
+            if (unsubDb) { unsubDb(); unsubDb = null; }
+            renderApp();
+        };
+
+        window.stopAnimation = () => {
+            if (state.animFrameId) {
+                cancelAnimationFrame(state.animFrameId);
+                state.animFrameId = null;
+            }
+        };
+
+        window.setNavTab = (tab) => {
+            window.stopAnimation();
+            state.activeTab = tab;
+            renderApp();
+        };
+
+        window.setSimTab = (tab) => {
+            window.stopAnimation();
+            state.simTab = tab;
+            renderApp();
+        };
+
+        window.setQuizTab = (id) => {
+            state.activeQuizId = id;
+            state.currentAnswers = {}; // reset unsaved answers when switching
+            renderApp();
+        };
+
+        window.selectAnswer = (questionId, value) => {
+            state.currentAnswers[questionId] = value;
+            renderApp();
+        };
+
+        window.submitQuiz = async () => {
+            const quiz = QUIZZES.find(q => q.id === state.activeQuizId);
+            if (!quiz) return;
+
+            let score = 0;
+            quiz.questions.forEach(q => {
+                if (state.currentAnswers[q.id] === q.answer) score++;
+            });
+            const percentage = Math.round((score / quiz.questions.length) * 100);
+
+            const submission = {
+                studentName: state.username,
+                quizId: quiz.id,
+                quizTitle: quiz.title,
+                answers: { ...state.currentAnswers },
+                score: percentage,
+                timestamp: Date.now()
+            };
+
+            // Optimistic UI update
+            state.quizSubmissions[quiz.id] = submission;
+            state.currentAnswers = {};
+            renderApp();
+
+            await saveSubmissionToDB(submission);
+        };
+
+        window.clearRecords = () => {
+            if(confirm("Are you sure you want to clear all student records? This cannot be undone.")) {
+                clearAllDataDB();
+            }
+        };
+
+        // --- SIMULATOR ACTIONS ---
+        window.clearRegPoints = () => { state.regPoints = []; drawRegression(); renderApp(); };
+        window.clearClassPoints = () => { state.classPoints = []; drawClassification(); };
+        window.setClassColor = (color) => { state.activeClass = color; renderApp(); };
+        window.clearClustPoints = () => { state.clustPoints = []; state.centroids = []; drawClustering(); renderApp(); };
+        window.initCentroids = () => {
+            if (state.clustPoints.length < 3) return alert("Add at least 3 points first!");
+            const shuffled = [...state.clustPoints].sort(() => 0.5 - Math.random());
+            state.centroids = [
+                { x: shuffled[0].x, y: shuffled[0].y, color: '#10b981' }, // Green
+                { x: shuffled[1].x, y: shuffled[1].y, color: '#f59e0b' }, // Yellow
+                { x: shuffled[2].x, y: shuffled[2].y, color: '#8b5cf6' }  // Purple
+            ];
+            drawClustering();
+            renderApp(); // Update buttons
+        };
+        window.stepKMeans = () => {
+            if (state.centroids.length === 0) return;
+            
+            // Assign points to nearest centroid
+            state.clustPoints = state.clustPoints.map(p => {
+                let minDist = Infinity;
+                let cluster = p.cluster;
+                state.centroids.forEach((c, i) => {
+                    const d = Math.hypot(p.x - c.x, p.y - c.y);
+                    if (d < minDist) { minDist = d; cluster = i; }
+                });
+                return { ...p, cluster };
+            });
+
+            // Move centroids
+            state.centroids = state.centroids.map((c, i) => {
+                const assigned = state.clustPoints.filter(p => p.cluster === i);
+                if (assigned.length === 0) return c;
+                const avgX = assigned.reduce((sum, p) => sum + p.x, 0) / assigned.length;
+                const avgY = assigned.reduce((sum, p) => sum + p.y, 0) / assigned.length;
+                return { ...c, x: avgX, y: avgY };
+            });
+            drawClustering();
+        };
+
+        // --- RENDER LOGIC ---
+        const appContainer = document.getElementById('app');
+
+        function renderApp() {
+            if (!state.username) {
+                appContainer.innerHTML = renderLogin();
+            } else {
+                appContainer.innerHTML = `
+                    ${renderNavbar()}
+                    <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 flex flex-col h-[calc(100vh-70px)]">
+                        ${state.activeTab === 'simulator' ? renderSimulators() : ''}
+                        ${state.activeTab === 'quiz' ? renderQuizView() : ''}
+                        ${state.activeTab === 'teacher' && state.isTeacher ? renderTeacherDashboard() : ''}
+                    </main>
+                `;
+                // Initialize Canvases if in simulator tab
+                if (state.activeTab === 'simulator') {
+                    if (state.simTab === 'regression') setupRegressionCanvas();
+                    if (state.simTab === 'classification') setupClassificationCanvas();
+                    if (state.simTab === 'clustering') setupClusteringCanvas();
+                    if (state.simTab === 'neuralnet') setupNeuralNetAnimation();
+                    if (state.simTab === 'rl') setupRLAnimation();
+                }
+            }
+        }
+
+        // --- UI COMPONENTS ---
+        function renderLogin() {
+            return `
+            <div class="min-h-screen flex items-center justify-center p-4 w-full">
+                <div class="bg-white p-8 rounded-xl shadow-lg max-w-md w-full border border-slate-100 fade-in">
+                    <div class="flex justify-center mb-6 text-indigo-600 text-5xl">
+                        <i class="fa-solid fa-brain"></i>
+                    </div>
+                    <h1 class="text-2xl font-bold text-center text-slate-800 mb-2">Introduction to AI & ML</h1>
+                    <p class="text-center text-indigo-600 font-medium mb-2">Taught by Charles Igah</p>
+                    <p class="text-center text-slate-500 mb-8 text-sm">MBA Course Interactive Platform</p>
+                    <form onsubmit="window.handleLogin(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Full Name</label>
+                            <input id="login-name" type="text" required class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition" placeholder="Enter your name to begin...">
+                        </div>
+                        <button type="submit" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700 transition shadow-md">
+                            Enter Classroom
+                        </button>
+                    </form>
+                </div>
+            </div>`;
+        }
+
+        function renderNavbar() {
+            return `
+            <nav class="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between shadow-sm sticky top-0 z-10 shrink-0">
+                <div class="flex items-center space-x-3">
+                    <i class="fa-solid fa-brain text-indigo-600 text-3xl"></i>
+                    <div class="hidden sm:flex flex-col">
+                        <span class="font-bold text-xl text-slate-800 tracking-tight leading-none">AI & ML MBA Course</span>
+                        <span class="text-xs text-indigo-600 font-medium mt-1">Taught by Charles Igah</span>
+                    </div>
+                </div>
+                <div class="flex space-x-1 sm:space-x-2">
+                    <button onclick="window.setNavTab('simulator')" class="tab-btn px-3 sm:px-4 py-2 rounded-md font-medium text-sm flex items-center space-x-2 ${state.activeTab === 'simulator' ? 'active' : 'text-slate-600 hover:bg-slate-100'}">
+                        <i class="fa-solid fa-chart-line"></i> <span class="hidden sm:inline">Simulators</span>
+                    </button>
+                    <button onclick="window.setNavTab('quiz')" class="tab-btn px-3 sm:px-4 py-2 rounded-md font-medium text-sm flex items-center space-x-2 ${state.activeTab === 'quiz' ? 'active' : 'text-slate-600 hover:bg-slate-100'}">
+                        <i class="fa-solid fa-book-open"></i> <span class="hidden sm:inline">Quizzes</span>
+                    </button>
+                    ${state.isTeacher ? `
+                    <button onclick="window.setNavTab('teacher')" class="tab-btn px-3 sm:px-4 py-2 rounded-md font-medium text-sm flex items-center space-x-2 ${state.activeTab === 'teacher' ? 'active' : 'text-slate-600 hover:bg-slate-100'}">
+                        <i class="fa-solid fa-chalkboard-teacher"></i> <span class="hidden sm:inline">Dashboard</span>
+                    </button>
+                    ` : ''}
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="text-sm font-medium text-slate-600 hidden md:block">
+                        Welcome, <span class="text-indigo-700 font-bold">${state.username}</span> ${state.isTeacher ? '<span class="text-xs text-slate-400 border border-slate-300 rounded px-1 ml-1">Instructor</span>' : ''}
+                    </div>
+                    <button onclick="window.handleLogout()" class="text-slate-400 hover:text-slate-700 transition text-lg" title="Logout">
+                        <i class="fa-solid fa-sign-out-alt"></i>
+                    </button>
+                </div>
+            </nav>`;
+        }
+
+        function renderSimulators() {
+            let content = '';
+            
+            // Equation helper for regression
+            let eqText = "Waiting for data...";
+            if (state.simTab === 'regression' && state.regPoints.length > 1) {
+                const n = state.regPoints.length;
+                let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+                state.regPoints.forEach(p => { sumX += p.x; sumY += p.y; sumXY += p.x * p.y; sumXX += p.x * p.x; });
+                const m = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+                const b = (sumY - m * sumX) / n;
+                if (!isNaN(m)) eqText = `y = ${m.toFixed(2)}x + ${b.toFixed(2)}`;
+            }
+
+            if (state.simTab === 'regression') {
+                content = `
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Interactive: Regression</h3>
+                <p class="text-slate-600 mb-4 text-center max-w-2xl text-sm">Predicting a <strong>NUMBER</strong>. Click on the canvas to plot historical data points. The machine learns the relationship by finding the best fit line.</p>
+                <div class="relative border-2 border-slate-300 rounded-lg overflow-hidden bg-slate-50 w-full max-w-[600px] aspect-[3/2]">
+                    <canvas id="sim-canvas" class="absolute inset-0 w-full h-full"></canvas>
+                </div>
+                <div class="mt-6 flex space-x-4 items-center flex-wrap justify-center gap-y-2">
+                    <button onclick="window.clearRegPoints()" class="px-4 py-2 bg-slate-200 text-slate-700 font-medium rounded hover:bg-slate-300 transition shadow-sm"><i class="fa-solid fa-eraser mr-2"></i>Clear Data</button>
+                    <div class="text-sm text-slate-600 bg-slate-100 px-4 py-2 rounded font-mono border border-slate-200 shadow-inner">Model: ${eqText}</div>
+                </div>`;
+            } 
+            else if (state.simTab === 'classification') {
+                content = `
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Interactive: Classification</h3>
+                <p class="text-slate-600 mb-4 text-center max-w-2xl text-sm">Predicting a <strong>CATEGORY</strong>. Add different historical categories. The machine learns the decision boundary using k-Nearest Neighbors.</p>
+                <div class="flex space-x-3 mb-4">
+                    <button onclick="window.setClassColor('blue')" class="px-4 py-2 rounded-full font-medium transition text-sm flex items-center ${state.activeClass === 'blue' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"><div class="w-3 h-3 rounded-full bg-blue-400 border border-white mr-2"></div> Approved</button>
+                    <button onclick="window.setClassColor('red')" class="px-4 py-2 rounded-full font-medium transition text-sm flex items-center ${state.activeClass === 'red' ? 'bg-red-600 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"><div class="w-3 h-3 rounded-full bg-red-400 border border-white mr-2"></div> Defaulted</button>
+                </div>
+                <div class="relative border-2 border-slate-300 rounded-lg overflow-hidden bg-slate-50 w-full max-w-[600px] aspect-[3/2]">
+                    <canvas id="sim-canvas" class="absolute inset-0 w-full h-full"></canvas>
+                </div>
+                <div class="mt-6">
+                    <button onclick="window.clearClassPoints()" class="px-4 py-2 bg-slate-200 text-slate-700 font-medium rounded hover:bg-slate-300 transition shadow-sm"><i class="fa-solid fa-eraser mr-2"></i>Clear Data</button>
+                </div>`;
+            }
+            else if (state.simTab === 'clustering') {
+                const hasCentroids = state.centroids.length > 0;
+                content = `
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Interactive: Clustering</h3>
+                <p class="text-slate-600 mb-4 text-center max-w-2xl text-sm">Finding <strong>STRUCTURE</strong> in unlabeled data (K-Means). Add points, then initialize to watch the algorithm group similar behaviors automatically.</p>
+                <div class="relative border-2 border-slate-300 rounded-lg overflow-hidden bg-slate-50 w-full max-w-[600px] aspect-[3/2]">
+                    <canvas id="sim-canvas" class="absolute inset-0 w-full h-full"></canvas>
+                </div>
+                <div class="mt-6 flex space-x-4 items-center">
+                    ${!hasCentroids ? 
+                        `<button onclick="window.initCentroids()" class="px-6 py-2 bg-indigo-600 text-white rounded font-bold hover:bg-indigo-700 transition shadow-md">Initialize 3 Segments</button>` : 
+                        `<button onclick="window.stepKMeans()" class="px-6 py-2 bg-emerald-600 text-white rounded font-bold hover:bg-emerald-700 transition shadow-md"><i class="fa-solid fa-forward-step mr-2"></i>Step Algorithm</button>`
+                    }
+                    <button onclick="window.clearClustPoints()" class="px-4 py-2 bg-slate-200 text-slate-700 font-medium rounded hover:bg-slate-300 transition shadow-sm"><i class="fa-solid fa-rotate-right mr-2"></i>Reset</button>
+                </div>`;
+            }
+            else if (state.simTab === 'anim_reg') {
+                content = `
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Explanation: Regression (Line Fitting)</h3>
+                <p class="text-slate-600 mb-6 text-center max-w-2xl text-sm">The model finds a line that minimizes the total error (red dashed lines) between its prediction and historical data.</p>
+                <div class="flex flex-col sm:flex-row items-center gap-8 w-full max-w-3xl bg-slate-50 p-6 rounded-xl border border-slate-200">
+                    <div class="bg-white border border-slate-300 rounded-lg shadow-sm overflow-hidden w-full sm:w-1/3">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-100 text-slate-700">
+                                <tr><th class="px-3 py-2 border-b">Ad Spend (X)</th><th class="px-3 py-2 border-b">Revenue (Y)</th></tr>
+                            </thead>
+                            <tbody class="text-slate-600 font-mono">
+                                <tr><td class="px-3 py-2 border-b">$1,000</td><td class="px-3 py-2 border-b text-indigo-600">$4,000</td></tr>
+                                <tr><td class="px-3 py-2 border-b">$2,000</td><td class="px-3 py-2 border-b text-indigo-600">$5,000</td></tr>
+                                <tr><td class="px-3 py-2 border-b">$3,000</td><td class="px-3 py-2 border-b text-indigo-600">$8,000</td></tr>
+                                <tr><td class="px-3 py-2">...</td><td class="px-3 py-2">...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="w-full sm:w-2/3 bg-white p-4 rounded-lg shadow-sm border border-slate-300 flex justify-center">
+                        <svg viewBox="0 0 300 200" class="w-full h-auto">
+                            <!-- Axes -->
+                            <line x1="30" y1="170" x2="280" y2="170" stroke="#94a3b8" stroke-width="2"/>
+                            <line x1="30" y1="170" x2="30" y2="20" stroke="#94a3b8" stroke-width="2"/>
+                            <!-- Line of best fit -->
+                            <line x1="30" y1="150" x2="280" y2="40" stroke="#10b981" stroke-width="3"/>
+                            <!-- Points & Residuals -->
+                            <line x1="80" y1="100" x2="80" y2="128" stroke="#ef4444" stroke-width="2" stroke-dasharray="3,3"/>
+                            <circle cx="80" cy="100" r="5" fill="#3b82f6"/>
+                            
+                            <line x1="140" y1="120" x2="140" y2="102" stroke="#ef4444" stroke-width="2" stroke-dasharray="3,3"/>
+                            <circle cx="140" cy="120" r="5" fill="#3b82f6"/>
+                            
+                            <line x1="200" y1="50" x2="200" y2="76" stroke="#ef4444" stroke-width="2" stroke-dasharray="3,3"/>
+                            <circle cx="200" cy="50" r="5" fill="#3b82f6"/>
+                            
+                            <line x1="250" y1="70" x2="250" y2="54" stroke="#ef4444" stroke-width="2" stroke-dasharray="3,3"/>
+                            <circle cx="250" cy="70" r="5" fill="#3b82f6"/>
+
+                            <text x="240" y="190" font-size="10" fill="#64748b" font-family="sans-serif">Spend (X)</text>
+                            <text x="10" y="80" font-size="10" fill="#64748b" font-family="sans-serif" transform="rotate(-90 10,80)">Rev (Y)</text>
+                            <text x="200" y="25" font-size="10" fill="#10b981" font-weight="bold" font-family="sans-serif">Model Prediction</text>
+                            <text x="50" y="90" font-size="10" fill="#ef4444" font-family="sans-serif">Errors</text>
+                        </svg>
+                    </div>
+                </div>`;
+            }
+            else if (state.simTab === 'anim_tree') {
+                content = `
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Explanation: Decision Trees</h3>
+                <p class="text-slate-600 mb-6 text-center max-w-2xl text-sm">Classification models can look like human-readable flowcharts. The model routes incoming data through conditional splits until a final category is reached.</p>
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm w-full max-w-3xl flex flex-col items-center">
+                    <div class="bg-indigo-100 border border-indigo-300 text-indigo-800 font-mono text-xs px-4 py-2 rounded mb-6 text-center">
+                        <strong>New Application</strong><br/>{ Debt: 30%, Employed: 3y }
+                    </div>
+                    <svg viewBox="0 0 400 250" class="w-full h-auto max-w-[500px]">
+                        <!-- Lines -->
+                        <line x1="200" y1="30" x2="100" y2="100" stroke="#cbd5e1" stroke-width="2"/>
+                        <line x1="200" y1="30" x2="300" y2="100" stroke="#cbd5e1" stroke-width="2"/>
+                        
+                        <line x1="100" y1="130" x2="50" y2="200" stroke="#cbd5e1" stroke-width="2"/>
+                        <line x1="100" y1="130" x2="150" y2="200" stroke="#cbd5e1" stroke-width="2"/>
+                        
+                        <!-- Highlighting the True Path -->
+                        <line x1="200" y1="30" x2="300" y2="100" stroke="#3b82f6" stroke-width="4"/>
+                        <circle cx="260" cy="72" r="6" fill="#3b82f6" />
+                        <text x="280" y="60" font-size="12" fill="#3b82f6" font-family="sans-serif" font-weight="bold">Data follows logic</text>
+
+                        <!-- Nodes -->
+                        <rect x="150" y="10" width="100" height="30" rx="5" fill="#334155"/>
+                        <text x="200" y="30" fill="white" font-size="12" text-anchor="middle" font-family="sans-serif">Debt > 40%?</text>
+                        
+                        <!-- Labels -->
+                        <text x="140" y="60" fill="#64748b" font-size="12" font-family="sans-serif">Yes</text>
+                        <text x="255" y="60" fill="#3b82f6" font-size="12" font-weight="bold" font-family="sans-serif">No</text>
+
+                        <rect x="50" y="100" width="100" height="30" rx="5" fill="#334155"/>
+                        <text x="100" y="120" fill="white" font-size="12" text-anchor="middle" font-family="sans-serif">Emp > 2 yrs?</text>
+
+                        <rect x="250" y="100" width="100" height="30" rx="5" fill="#10b981"/>
+                        <text x="300" y="120" fill="white" font-size="12" text-anchor="middle" font-weight="bold" font-family="sans-serif">APPROVE</text>
+
+                        <!-- Labels Row 2 -->
+                        <text x="65" y="160" fill="#64748b" font-size="12" font-family="sans-serif">Yes</text>
+                        <text x="135" y="160" fill="#64748b" font-size="12" font-family="sans-serif">No</text>
+
+                        <rect x="10" y="200" width="80" height="30" rx="5" fill="#f59e0b"/>
+                        <text x="50" y="220" fill="white" font-size="12" text-anchor="middle" font-family="sans-serif">REVIEW</text>
+
+                        <rect x="110" y="200" width="80" height="30" rx="5" fill="#ef4444"/>
+                        <text x="150" y="220" fill="white" font-size="12" text-anchor="middle" font-family="sans-serif">DECLINE</text>
+                    </svg>
+                </div>`;
+            }
+            else if (state.simTab === 'anim_forest') {
+                content = `
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Explanation: Random Forests</h3>
+                <p class="text-slate-600 mb-6 text-center max-w-2xl text-sm">Ensemble models pass the same data to hundreds of individual trees. Each tree casts a vote, and the forest outputs the majority consensus.</p>
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm w-full max-w-3xl flex flex-col items-center">
+                    <svg viewBox="0 0 500 250" class="w-full h-auto max-w-[600px]">
+                        <!-- Source Data -->
+                        <rect x="200" y="10" width="100" height="30" rx="4" fill="#4f46e5"/>
+                        <text x="250" y="30" fill="white" font-size="14" text-anchor="middle" font-weight="bold" font-family="sans-serif">New Data</text>
+                        
+                        <!-- Connecting arrows -->
+                        <path d="M250,40 L100,100" stroke="#cbd5e1" stroke-width="2" fill="none"/>
+                        <path d="M250,40 L250,100" stroke="#cbd5e1" stroke-width="2" fill="none"/>
+                        <path d="M250,40 L400,100" stroke="#cbd5e1" stroke-width="2" fill="none"/>
+
+                        <!-- Tree 1 -->
+                        <polygon points="100,80 80,120 120,120" fill="#3b82f6"/>
+                        <polygon points="100,100 70,140 130,140" fill="#3b82f6"/>
+                        <rect x="95" y="140" width="10" height="15" fill="#64748b"/>
+                        <rect x="80" y="165" width="40" height="20" rx="4" fill="#10b981"/>
+                        <text x="100" y="180" fill="white" font-size="12" text-anchor="middle" font-weight="bold" font-family="sans-serif">Yes</text>
+
+                        <!-- Tree 2 -->
+                        <polygon points="250,80 230,120 270,120" fill="#3b82f6"/>
+                        <polygon points="250,100 220,140 280,140" fill="#3b82f6"/>
+                        <rect x="245" y="140" width="10" height="15" fill="#64748b"/>
+                        <rect x="230" y="165" width="40" height="20" rx="4" fill="#ef4444"/>
+                        <text x="250" y="180" fill="white" font-size="12" text-anchor="middle" font-weight="bold" font-family="sans-serif">No</text>
+
+                        <!-- Tree 3 -->
+                        <polygon points="400,80 380,120 420,120" fill="#3b82f6"/>
+                        <polygon points="400,100 370,140 430,140" fill="#3b82f6"/>
+                        <rect x="395" y="140" width="10" height="15" fill="#64748b"/>
+                        <rect x="380" y="165" width="40" height="20" rx="4" fill="#10b981"/>
+                        <text x="400" y="180" fill="white" font-size="12" text-anchor="middle" font-weight="bold" font-family="sans-serif">Yes</text>
+
+                        <!-- Arrows to aggregator -->
+                        <path d="M100,195 L220,225" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4,4" fill="none"/>
+                        <path d="M250,195 L250,210" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4,4" fill="none"/>
+                        <path d="M400,195 L280,225" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4,4" fill="none"/>
+
+                        <!-- Aggregator -->
+                        <rect x="175" y="210" width="150" height="40" rx="4" fill="#f8fafc" stroke="#475569" stroke-width="2"/>
+                        <text x="250" y="235" fill="#334155" font-size="14" text-anchor="middle" font-weight="bold" font-family="sans-serif">Majority = YES</text>
+                    </svg>
+                </div>`;
+            }
+            else if (state.simTab === 'neuralnet') {
+                content = `
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Explanation: Neural Networks</h3>
+                <p class="text-slate-600 mb-4 text-center max-w-2xl text-sm">Deep learning stacks layers of "neurons". The network discovers its own complex features from raw inputs (like image pixels) through hidden layers before predicting an outcome.</p>
+                <div class="relative border-2 border-slate-300 rounded-lg overflow-hidden bg-slate-50 w-full max-w-[600px] aspect-[3/2]">
+                    <canvas id="sim-canvas" class="absolute inset-0 w-full h-full"></canvas>
+                </div>`;
+            }
+            else if (state.simTab === 'rl') {
+                content = `
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Explanation: Reinforcement Learning</h3>
+                <p class="text-slate-600 mb-4 text-center max-w-2xl text-sm">Learning by trial, error, and reward. Over many episodes, the agent maps out an optimal "policy" path to reach the goal (reward) while avoiding hazards (penalties).</p>
+                <div class="relative border-2 border-slate-300 rounded-lg overflow-hidden bg-slate-50 w-full max-w-[600px] aspect-[3/2]">
+                    <canvas id="sim-canvas" class="absolute inset-0 w-full h-full"></canvas>
+                </div>`;
+            }
+
+            return `
+            <div class="flex-1 flex flex-col space-y-4 fade-in h-full">
+                
+                <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider text-center mb-2">Interactive Tools</div>
+                    <div class="flex justify-center flex-wrap gap-2">
+                        <button onclick="window.setSimTab('regression')" class="sim-btn px-4 py-1.5 rounded-full font-medium transition flex items-center space-x-2 text-sm border border-transparent ${state.simTab === 'regression' ? 'active' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                            <i class="fa-solid fa-mouse-pointer"></i> <span>Regression</span>
+                        </button>
+                        <button onclick="window.setSimTab('classification')" class="sim-btn px-4 py-1.5 rounded-full font-medium transition flex items-center space-x-2 text-sm border border-transparent ${state.simTab === 'classification' ? 'active' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                            <i class="fa-solid fa-mouse-pointer"></i> <span>Classification</span>
+                        </button>
+                        <button onclick="window.setSimTab('clustering')" class="sim-btn px-4 py-1.5 rounded-full font-medium transition flex items-center space-x-2 text-sm border border-transparent ${state.simTab === 'clustering' ? 'active' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                            <i class="fa-solid fa-mouse-pointer"></i> <span>Clustering</span>
+                        </button>
+                    </div>
+                    
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider text-center mt-3 mb-2 border-t border-slate-100 pt-3">Explanations</div>
+                    <div class="flex justify-center flex-wrap gap-2">
+                        <button onclick="window.setSimTab('anim_reg')" class="sim-btn px-3 py-1.5 rounded-full font-medium transition flex items-center space-x-2 text-sm border border-transparent ${state.simTab === 'anim_reg' ? 'active' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                            <i class="fa-solid fa-image"></i> <span>Line Fit</span>
+                        </button>
+                        <button onclick="window.setSimTab('anim_tree')" class="sim-btn px-3 py-1.5 rounded-full font-medium transition flex items-center space-x-2 text-sm border border-transparent ${state.simTab === 'anim_tree' ? 'active' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                            <i class="fa-solid fa-image"></i> <span>Decision Tree</span>
+                        </button>
+                        <button onclick="window.setSimTab('anim_forest')" class="sim-btn px-3 py-1.5 rounded-full font-medium transition flex items-center space-x-2 text-sm border border-transparent ${state.simTab === 'anim_forest' ? 'active' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                            <i class="fa-solid fa-image"></i> <span>Random Forest</span>
+                        </button>
+                        <button onclick="window.setSimTab('neuralnet')" class="sim-btn px-3 py-1.5 rounded-full font-medium transition flex items-center space-x-2 text-sm border border-transparent ${state.simTab === 'neuralnet' ? 'active' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                            <i class="fa-solid fa-play-circle"></i> <span>Neural Net</span>
+                        </button>
+                        <button onclick="window.setSimTab('rl')" class="sim-btn px-3 py-1.5 rounded-full font-medium transition flex items-center space-x-2 text-sm border border-transparent ${state.simTab === 'rl' ? 'active' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                            <i class="fa-solid fa-play-circle"></i> <span>RL Agent</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex-1 flex flex-col items-center justify-center bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    ${content}
+                </div>
+            </div>`;
+        }
+
+        function renderQuizView() {
+            const quizListHtml = QUIZZES.map(q => {
+                const isDone = state.quizSubmissions[q.id];
+                const isActive = state.activeQuizId === q.id;
+                return `
+                <li>
+                    <button onclick="window.setQuizTab('${q.id}')" class="quiz-btn w-full text-left px-3 py-3 rounded-lg text-sm font-medium transition flex items-center justify-between border border-transparent ${isActive ? 'active shadow-sm border-indigo-100' : 'text-slate-600 hover:bg-slate-200'}">
+                        <span class="truncate pr-2">${q.title}</span>
+                        ${isDone ? '<i class="fa-solid fa-circle-check text-emerald-500 text-lg"></i>' : ''}
+                    </button>
+                </li>`;
+            }).join('');
+
+            const activeQuiz = QUIZZES.find(q => q.id === state.activeQuizId);
+            const submission = state.quizSubmissions[activeQuiz.id];
+            
+            let questionsHtml = activeQuiz.questions.map((q, idx) => {
+                const ans = submission ? submission.answers[q.id] : state.currentAnswers[q.id];
+                const isCorrect = submission && ans === q.answer;
+                
+                let containerClasses = "p-6 rounded-xl border transition-all duration-300 ";
+                if (submission) {
+                    containerClasses += isCorrect ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200';
+                } else {
+                    containerClasses += 'bg-white border-slate-200 hover:border-indigo-300';
+                }
+
+                const optionsHtml = q.options.map(opt => {
+                    const isSelected = ans === opt;
+                    const inputId = `${q.id}_${opt.replace(/\s+/g, '')}`;
+                    
+                    let labelClasses = "flex items-start space-x-3 p-3 rounded-lg border cursor-pointer transition ";
+                    if (!submission) {
+                        labelClasses += isSelected ? 'bg-indigo-50 border-indigo-400 ring-1 ring-indigo-400 shadow-sm' : 'border-slate-200 hover:bg-slate-50';
+                    } else {
+                        if (opt === q.answer) labelClasses += 'bg-emerald-100 border-emerald-400 font-bold';
+                        else if (isSelected && !isCorrect) labelClasses += 'bg-red-100 border-red-300 text-red-800';
+                        else labelClasses += 'border-slate-200 opacity-50';
+                    }
+
+                    return `
+                    <label for="${inputId}" class="${labelClasses}">
+                        <input type="radio" id="${inputId}" name="${q.id}" value="${opt}" 
+                            ${isSelected ? 'checked' : ''} 
+                            ${submission ? 'disabled' : ''}
+                            onchange="window.selectAnswer('${q.id}', '${opt}')"
+                            class="mt-1 w-4 h-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 cursor-pointer">
+                        <span class="text-sm ${submission && opt === q.answer ? 'text-emerald-900' : 'text-slate-700'}">${opt}</span>
+                    </label>`;
+                }).join('');
+
+                const explanationHtml = submission ? `
+                    <div class="mt-5 bg-white p-4 rounded-lg border border-slate-200 text-sm flex space-x-3 items-start shadow-sm">
+                        ${isCorrect ? '<i class="fa-solid fa-check-circle text-emerald-500 mt-0.5 text-lg"></i>' : '<i class="fa-solid fa-times-circle text-red-500 mt-0.5 text-lg"></i>'}
+                        <div>
+                            <span class="font-bold text-slate-800 uppercase text-xs tracking-wider">Explanation</span>
+                            <p class="text-slate-600 mt-1">${q.explanation}</p>
+                        </div>
+                    </div>
+                ` : '';
+
+                return `
+                <div class="${containerClasses}">
+                    <p class="font-bold text-slate-800 mb-4 text-lg">${idx + 1}. ${q.text}</p>
+                    <div class="space-y-3">${optionsHtml}</div>
+                    ${explanationHtml}
+                </div>`;
+            }).join('');
+
+            const allAnswered = activeQuiz.questions.every(q => state.currentAnswers[q.id]);
+            const submitBtnHtml = !submission ? `
+                <div class="pt-6 flex justify-end border-t border-slate-200 pb-8">
+                    <button onclick="window.submitQuiz()" 
+                        class="px-8 py-3 rounded-lg font-bold transition shadow-md flex items-center space-x-2 ${allAnswered ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-70'}"
+                        ${!allAnswered ? 'disabled title="Answer all questions to submit"' : ''}>
+                        <span>Submit Answers</span> <i class="fa-solid fa-paper-plane"></i>
+                    </button>
+                </div>
+            ` : '';
+
+            return `
+            <div class="flex-1 flex h-full bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden fade-in relative">
+                <!-- Sidebar -->
+                <div class="w-64 bg-slate-50 border-r border-slate-200 flex flex-col shrink-0">
+                    <div class="p-4 border-b border-slate-200 bg-slate-100 flex items-center space-x-2 text-slate-700 font-bold">
+                        <i class="fa-solid fa-list-check"></i> <span>Topics</span>
+                    </div>
+                    <ul class="p-3 space-y-2 overflow-y-auto no-scrollbar flex-1">
+                        ${quizListHtml}
+                    </ul>
+                </div>
+                <!-- Content -->
+                <div class="flex-1 overflow-y-auto p-6 md:p-10 relative bg-slate-50/50">
+                    <div class="max-w-3xl mx-auto space-y-8 fade-in">
+                        <div class="flex justify-between items-end border-b border-slate-200 pb-4">
+                            <h2 class="text-2xl md:text-3xl font-bold text-slate-800">${activeQuiz.title}</h2>
+                            ${submission ? `
+                                <div class="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full text-sm font-bold shadow-sm ${submission.score >= 80 ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-amber-100 text-amber-800 border border-amber-200'}">
+                                    <i class="fa-solid fa-award"></i> <span>Score: ${submission.score}%</span>
+                                </div>
+                            ` : ''}
+                        </div>
+                        <div class="space-y-6">
+                            ${questionsHtml}
+                        </div>
+                        ${submitBtnHtml}
+                    </div>
+                </div>
+            </div>`;
+        }
+
+        function renderTeacherDashboard() {
+            const sortedSubs = [...state.allSubmissions].sort((a, b) => b.timestamp - a.timestamp);
+            
+            const rowsHtml = sortedSubs.length === 0 ? `
+                <tr><td colspan="4" class="px-6 py-12 text-center text-slate-400 font-medium italic">No student submissions recorded yet.</td></tr>
+            ` : sortedSubs.map(sub => `
+                <tr class="hover:bg-slate-50 transition border-b border-slate-100 last:border-0">
+                    <td class="px-6 py-4 font-bold text-slate-900">${sub.studentName}</td>
+                    <td class="px-6 py-4 text-slate-600">${sub.quizTitle}</td>
+                    <td class="px-6 py-4">
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold shadow-sm ${sub.score >= 80 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                            ${sub.score}%
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 text-slate-500 text-sm">
+                        ${new Date(sub.timestamp).toLocaleString()}
+                    </td>
+                </tr>
+            `).join('');
+
+            return `
+            <div class="flex-1 flex flex-col space-y-6 fade-in h-full">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-chalkboard-teacher text-indigo-600"></i> Instructor Dashboard</h2>
+                        <p class="text-slate-500 mt-1">Real-time view of student knowledge check submissions.</p>
+                    </div>
+                    <button onclick="window.clearRecords()" class="flex items-center space-x-2 bg-red-50 text-red-600 border border-red-200 px-4 py-2 rounded-lg font-bold hover:bg-red-100 transition shadow-sm whitespace-nowrap">
+                        <i class="fa-solid fa-trash-alt"></i> <span>Clear All Records</span>
+                    </button>
+                </div>
+
+                <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex-1 flex flex-col">
+                    <div class="overflow-x-auto flex-1">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-100 text-slate-700 uppercase font-bold border-b border-slate-200 tracking-wider text-xs sticky top-0">
+                                <tr>
+                                    <th class="px-6 py-4">Student Name</th>
+                                    <th class="px-6 py-4">Knowledge Check</th>
+                                    <th class="px-6 py-4">Score</th>
+                                    <th class="px-6 py-4">Date/Time</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                ${rowsHtml}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>`;
+        }
+
+        // --- CANVAS SIMULATOR LOGIC ---
+        function getMousePos(canvas, evt) {
+            const rect = canvas.getBoundingClientRect();
+            // Scale mouse coordinates to match actual canvas resolution
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            return {
+                x: (evt.clientX - rect.left) * scaleX,
+                y: (evt.clientY - rect.top) * scaleY
+            };
+        }
+
+        function attachCanvasEvent(canvas, stateArray, redrawFunc, createPointFunc) {
+            // Need to set internal resolution
+            canvas.width = 600;
+            canvas.height = 400;
+            canvas.onclick = (e) => {
+                const pos = getMousePos(canvas, e);
+                const pt = createPointFunc ? createPointFunc(pos.x, pos.y) : { x: pos.x, y: pos.y };
+                stateArray.push(pt);
+                redrawFunc();
+                renderApp(); // To update text/formulas outside canvas
+            };
+            redrawFunc();
+        }
+
+        function setupRegressionCanvas() {
+            const canvas = document.getElementById('sim-canvas');
+            if(!canvas) return;
+            attachCanvasEvent(canvas, state.regPoints, drawRegression);
+        }
+
+        function drawRegression() {
+            const canvas = document.getElementById('sim-canvas');
+            if(!canvas) return;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw text if empty
+            if (state.regPoints.length === 0) {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '16px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('Click to add historical data points', canvas.width/2, canvas.height/2);
+                return;
+            }
+
+            // Calc line
+            if (state.regPoints.length > 1) {
+                const n = state.regPoints.length;
+                let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+                state.regPoints.forEach(p => { sumX += p.x; sumY += p.y; sumXY += p.x * p.y; sumXX += p.x * p.x; });
+                const m = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+                const b = (sumY - m * sumX) / n;
+                
+                if (!isNaN(m)) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, b);
+                    ctx.lineTo(canvas.width, m * canvas.width + b);
+                    ctx.strokeStyle = '#4f46e5';
+                    ctx.lineWidth = 3;
+                    ctx.setLineDash([5, 5]);
+                    ctx.stroke();
+                    ctx.setLineDash([]); // reset
+                }
+            }
+
+            // Draw points
+            state.regPoints.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+                ctx.fillStyle = '#4f46e5';
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            });
+        }
+
+        function setupClassificationCanvas() {
+            const canvas = document.getElementById('sim-canvas');
+            if(!canvas) return;
+            attachCanvasEvent(canvas, state.classPoints, drawClassification, (x, y) => ({x, y, cls: state.activeClass}));
+        }
+
+        function drawClassification() {
+            const canvas = document.getElementById('sim-canvas');
+            if(!canvas) return;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (state.classPoints.length > 0) {
+                // Draw background KNN grid
+                const gridSize = 15; // smaller = higher res, slower
+                for (let x = 0; x < canvas.width; x += gridSize) {
+                    for (let y = 0; y < canvas.height; y += gridSize) {
+                        const cx = x + gridSize/2;
+                        const cy = y + gridSize/2;
+                        
+                        let minDist = Infinity;
+                        let nearest = null;
+                        state.classPoints.forEach(p => {
+                            const d = Math.hypot(p.x - cx, p.y - cy);
+                            if (d < minDist) { minDist = d; nearest = p.cls; }
+                        });
+
+                        ctx.fillStyle = nearest === 'blue' ? 'rgba(59, 130, 246, 0.15)' : 'rgba(239, 68, 68, 0.15)';
+                        ctx.fillRect(x, y, gridSize, gridSize);
+                    }
+                }
+            } else {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '16px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('Select a class category above and click to plot data', canvas.width/2, canvas.height/2);
+            }
+
+            // Draw points
+            state.classPoints.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+                ctx.fillStyle = p.cls === 'blue' ? '#2563eb' : '#dc2626';
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                // add slight shadow effect
+                ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            });
+        }
+
+        function setupClusteringCanvas() {
+            const canvas = document.getElementById('sim-canvas');
+            if(!canvas) return;
+            attachCanvasEvent(canvas, state.clustPoints, drawClustering, (x, y) => ({x, y, cluster: -1}));
+        }
+
+        function drawClustering() {
+            const canvas = document.getElementById('sim-canvas');
+            if(!canvas) return;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (state.clustPoints.length === 0) {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '16px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('Click to add unlabeled data points (customers)', canvas.width/2, canvas.height/2);
+                return;
+            }
+
+            // Draw lines to centroids
+            state.clustPoints.forEach(p => {
+                if (p.cluster !== -1 && state.centroids[p.cluster]) {
+                    const c = state.centroids[p.cluster];
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(c.x, c.y);
+                    ctx.strokeStyle = c.color;
+                    ctx.globalAlpha = 0.3;
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.globalAlpha = 1.0;
+                }
+            });
+
+            // Draw points
+            state.clustPoints.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+                ctx.fillStyle = p.cluster === -1 ? '#94a3b8' : state.centroids[p.cluster].color;
+                ctx.fill();
+            });
+
+            // Draw centroids (squares/diamonds)
+            state.centroids.forEach((c, i) => {
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.rotate(Math.PI / 4); // Diamond shape
+                ctx.fillStyle = c.color;
+                ctx.fillRect(-10, -10, 20, 20);
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-10, -10, 20, 20);
+                
+                // Draw label C1, C2 etc.
+                ctx.rotate(-Math.PI / 4);
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 10px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('C'+(i+1), 0, 0);
+                ctx.restore();
+            });
+        }
+
+        // --- ANIMATIONS ---
+
+        function setupNeuralNetAnimation() {
+            window.stopAnimation();
+            const canvas = document.getElementById('sim-canvas');
+            if(!canvas) return;
+            canvas.width = 600; canvas.height = 400;
+            const ctx = canvas.getContext('2d');
+            
+            const layers = [3, 4, 4, 2];
+            const nodes = [];
+            const gapX = 600 / 5;
+            
+            layers.forEach((count, l) => {
+                const gapY = 400 / (count + 1);
+                for(let i=0; i<count; i++) {
+                    nodes.push({ layer: l, x: gapX * (l+1), y: gapY * (i+1) });
+                }
+            });
+            
+            let t = 0;
+            function draw() {
+                if (state.simTab !== 'neuralnet' || state.activeTab !== 'simulator') return;
+                t += 0.02;
+                
+                ctx.clearRect(0,0,600,400);
+                
+                // Draw connections
+                nodes.forEach(n1 => {
+                    nodes.forEach(n2 => {
+                        if (n2.layer === n1.layer + 1) {
+                            ctx.beginPath(); ctx.moveTo(n1.x, n1.y); ctx.lineTo(n2.x, n2.y);
+                            ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.5; ctx.stroke();
+                            
+                            // Pulse Logic
+                            const activeLayer = Math.floor(t) % 4;
+                            if (n1.layer === activeLayer) {
+                                const p = t % 1;
+                                const px = n1.x + (n2.x - n1.x) * p;
+                                const py = n1.y + (n2.y - n1.y) * p;
+                                ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI*2);
+                                ctx.fillStyle = '#4f46e5'; ctx.fill();
+                            }
+                        }
+                    });
+                });
+                
+                // Draw nodes
+                nodes.forEach(n => {
+                    ctx.beginPath(); ctx.arc(n.x, n.y, 10, 0, Math.PI*2);
+                    const activeLayer = Math.floor(t) % 4;
+                    ctx.fillStyle = (n.layer === activeLayer || n.layer === activeLayer + 1) ? '#4f46e5' : '#fff';
+                    ctx.fill();
+                    ctx.strokeStyle = '#4f46e5'; ctx.lineWidth = 2; ctx.stroke();
+                });
+                
+                ctx.fillStyle = '#64748b'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center';
+                ctx.fillText("Input", gapX, 370);
+                ctx.fillText("Hidden 1", gapX*2, 370);
+                ctx.fillText("Hidden 2", gapX*3, 370);
+                ctx.fillText("Output", gapX*4, 370);
+                
+                state.animFrameId = window.requestAnimationFrame(draw);
+            }
+            draw();
+        }
+
+        function setupRLAnimation() {
+            window.stopAnimation();
+            const canvas = document.getElementById('sim-canvas');
+            if(!canvas) return;
+            canvas.width = 600; canvas.height = 400;
+            const ctx = canvas.getContext('2d');
+
+            const cols = 6; const rows = 4;
+            const cellSize = 100;
+            let agent = { x: 0, y: 3 };
+            const goal = { x: 5, y: 0 };
+            const pits = [{x: 2, y: 1}, {x: 2, y: 2}];
+            
+            let episode = 1;
+            let lastTime = 0;
+
+            function resetAgent() {
+                agent = { x: 0, y: 3 };
+                episode++;
+            }
+
+            function draw(time) {
+                if (state.simTab !== 'rl' || state.activeTab !== 'simulator') return;
+                state.animFrameId = requestAnimationFrame(draw);
+                
+                if (time - lastTime < 200) return; // delay between moves
+                lastTime = time;
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                // Draw Grid
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 2;
+                for(let i=0; i<cols; i++) {
+                    for(let j=0; j<rows; j++) {
+                        ctx.strokeRect(i*cellSize, j*cellSize, cellSize, cellSize);
+                    }
+                }
+
+                // Draw Goal
+                ctx.fillStyle = '#10b981';
+                ctx.fillRect(goal.x*cellSize, goal.y*cellSize, cellSize, cellSize);
+                ctx.fillStyle = 'white'; ctx.font = '30px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline='middle';
+                ctx.fillText('⭐', goal.x*cellSize + cellSize/2, goal.y*cellSize + cellSize/2);
+
+                // Draw Pits
+                ctx.fillStyle = '#ef4444';
+                pits.forEach(p => {
+                    ctx.fillRect(p.x*cellSize, p.y*cellSize, cellSize, cellSize);
+                    ctx.fillStyle = 'white';
+                    ctx.fillText('🔥', p.x*cellSize + cellSize/2, p.y*cellSize + cellSize/2);
+                });
+
+                // Move logic (Simulated Q-Learning progression)
+                let nextX = agent.x; let nextY = agent.y;
+                const r = Math.random();
+                
+                if (episode > 6) { // Exploiting (Optimal Path)
+                    if (agent.x < 2) nextX++;
+                    else if (agent.x === 2 && agent.y < 3) nextY++; 
+                    else if (agent.y === 3 && agent.x < 5) nextX++;
+                    else if (agent.x === 5 && agent.y > 0) nextY--;
+                } else if (episode > 3) { // Learning (Biased toward goal)
+                    if (r < 0.6 && agent.x < cols-1) nextX++;
+                    else if (r < 0.8 && agent.y > 0) nextY--;
+                    else if (r < 0.9 && agent.y < rows-1) nextY++;
+                    else if (agent.x > 0) nextX--;
+                } else { // Exploring (Random)
+                    if (r < 0.3 && agent.x < cols-1) nextX++;
+                    else if (r < 0.5 && agent.x > 0) nextX--;
+                    else if (r < 0.75 && agent.y < rows-1) nextY++;
+                    else if (agent.y > 0) nextY--;
+                }
+
+                // Check bounds
+                if (nextX >= 0 && nextX < cols && nextY >= 0 && nextY < rows) {
+                    agent.x = nextX; agent.y = nextY;
+                }
+
+                // Draw Agent
+                ctx.beginPath();
+                ctx.arc(agent.x*cellSize + cellSize/2, agent.y*cellSize + cellSize/2, cellSize/3, 0, Math.PI*2);
+                ctx.fillStyle = '#3b82f6';
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // Draw Text
+                ctx.fillStyle = '#334155'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline='top';
+                ctx.fillText(`Episode: ${episode} - ${episode > 6 ? 'Exploiting Learned Policy' : 'Exploring Environment'}`, 15, 15);
+
+                // Collisions
+                if (agent.x === goal.x && agent.y === goal.y) resetAgent();
+                else {
+                    pits.forEach(p => { if (agent.x === p.x && agent.y === p.y) resetAgent(); });
+                }
+            }
+            state.animFrameId = requestAnimationFrame(draw);
+        }
+
+        // --- INITIALIZATION ---
+        initFirebase().then(() => {
+            renderApp();
+        });
+
+    </script>
+</body>
+</html>
